@@ -33,12 +33,12 @@ def archive(data, src, dst):
     if fmt == "zip":
         with zipfile.ZipFile(stream) as f:
             if len(f.infolist()) != 1 or f.infolist()[0].is_dir():
-                raise ValueError("Choose a single-file ZIP.")
+                raise InputError("Choose a single-file ZIP.")
             with f.open(f.infolist()[0]) as entry:
                 return entry.read(LIMIT + 1)
     if fmt == "zst":
         if z.frame_content_size(data) > LIMIT:
-            raise ValueError("Expanded file exceeds 32 MiB.")
+            raise InputError("Expanded file exceeds 32 MiB.")
         return z.ZstdDecompressor(max_window_size=32768).decompress(
             data, max_output_size=LIMIT + 1, allow_extra_data=False
         )
@@ -53,7 +53,7 @@ def picture(stream, dst, q):
         stream, formats=["JPEG", "PNG", "WEBP", "AVIF", "BMP", "TIFF", "GIF"]
     )
     if getattr(im, "n_frames", 1) != 1 or im.width * im.height > 24000000:
-        raise ValueError("Choose a single frame up to 24 megapixels.")
+        raise InputError("Choose a single frame up to 24 megapixels.")
     im = ImageOps.exif_transpose(im).convert("RGBA")
     im.info.clear()
     if dst in ("jpg", "pdf", "bmp"):
@@ -91,7 +91,7 @@ def table(stream, src, dst):
                 for r in records
             )
         ):
-            raise ValueError(
+            raise InputError(
                 "Use a nonempty array of flat records with identical keys."
             )
         keys = list(records[0])
@@ -105,10 +105,10 @@ def table(stream, src, dst):
     rows = iter(rows)
     keys = [str(k) if k is not None else "" for k in next(rows, [])]
     if not keys or not all(keys) or len(set(keys)) != len(keys):
-        raise ValueError("Use unique nonempty column names.")
+        raise InputError("Use unique nonempty column names.")
     values = list(rows)
     if any(len(row) != len(keys) for row in values):
-        raise ValueError("Inconsistent column count.")
+        raise InputError("Inconsistent column count.")
     if dst in ("json", "jsonl"):
         records = [dict(zip(keys, r)) for r in values]
 
@@ -133,7 +133,7 @@ def table(stream, src, dst):
                 cell = WriteOnlyCell(sheet, value=v)
                 if isinstance(v, str):
                     if len(v) > 32767:
-                        raise ValueError("Cell too long for Excel.")
+                        raise InputError("Cell too long for Excel.")
                     cell.data_type = "s"
                 cells.append(cell)
             sheet.append(cells)
@@ -203,7 +203,7 @@ def run(data, src, dst, q):
 
         text = "\n\n".join(p.extract_text() for p in PdfReader(f).pages)
         if not text.strip():
-            raise ValueError("No embedded text found. Scans need OCR.")
+            raise InputError("No embedded text found. Scans need OCR.")
         return text.encode()
     if src in ("txt", "md", "docx"):
         from docx import Document
@@ -217,6 +217,37 @@ def run(data, src, dst, q):
         doc.save(out)
         return out.getvalue()
     return media(data, dst, q)
+
+
+class InputError(ValueError):
+    """Only literal messages from this module may be exposed."""
+
+
+def describe_error(exc, src, dst):
+    if isinstance(exc, InputError):
+        return "invalid_input", str(exc)
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "timeout", "Media conversion timed out. Try a shorter clip."
+    if isinstance(exc, MemoryError):
+        return "resource_limit", "Memory limit reached. Try a smaller file."
+    if isinstance(exc, subprocess.CalledProcessError):
+        return (
+            "media_error",
+            "Check input streams, pipe compatibility and installed FFmpeg codecs.",
+        )
+    if dst == "unpack":
+        return (
+            "invalid_archive",
+            "Check the archive for corruption, encryption or unsupported compression.",
+        )
+    if src in IMAGES:
+        return (
+            "invalid_image",
+            "Check image content, dimensions and codec availability.",
+        )
+    if src in TABLES:
+        return "invalid_table", "Check the table format and UTF-8 text encoding."
+    return "invalid_input", "Check file contents, format and size."
 
 
 if __name__ == "__main__":
@@ -234,13 +265,9 @@ if __name__ == "__main__":
     try:
         result = run(sys.stdin.buffer.read(), *sys.argv[1:3], int(sys.argv[3]))
         if len(result) > LIMIT:
-            raise ValueError("Output exceeds 32 MiB.")
+            raise InputError("Output exceeds 32 MiB.")
         sys.stdout.buffer.write(result)
     except Exception as e:
-        print(
-            str(e)
-            if type(e) is ValueError and e.__class__.__module__ == "builtins"
-            else "Check file contents, format and size.",
-            file=sys.stderr,
-        )
+        code, message = describe_error(e, sys.argv[1], sys.argv[2])
+        print(f"{code}|{message}", file=sys.stderr)
         sys.exit(2)

@@ -5,6 +5,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+
+class ConversionError(ValueError):
+    """A stable category and a public message safe to show in clients."""
+
+    def __init__(self, code, message):
+        self.code = code
+        super().__init__(message)
+
+
 LIMIT = 32 * 1024**2
 PACK = ["zip", "gz", "bz2", "xz", "zst"]
 IMAGES = ["png", "jpg", "webp", "avif", "bmp", "tiff", "gif"]
@@ -44,9 +53,13 @@ def output_name(name, target):
 def convert(name, data, target, quality=82):
     src = extension(name)
     if len(data) > LIMIT or not 1 <= quality <= 95:
-        raise ValueError("Use files up to 32 MiB and quality 1–95.")
+        raise ConversionError(
+            "invalid_options", "Use files up to 32 MiB and quality 1–95."
+        )
     if target not in catalog()["routes"].get(src, []) + PACK:
-        raise ValueError("Unsupported conversion. Check formats.")
+        raise ConversionError(
+            "unsupported_route", "Unsupported conversion. Check formats."
+        )
     try:
         p = subprocess.run(
             [
@@ -62,11 +75,27 @@ def convert(name, data, target, quality=82):
             timeout=65,
         )
     except subprocess.TimeoutExpired:
-        raise ValueError("Conversion timed out.") from None
+        raise ConversionError("timeout", "Conversion timed out.") from None
     if p.returncode:
-        raise ValueError(
-            p.stderr.decode(errors="replace").splitlines()[-1]
-            if p.returncode == 2 and p.stderr
-            else "Conversion failed or exceeded resource limits."
+        if p.returncode == 2:
+            code, _, message = (
+                p.stderr.decode(errors="replace").strip().split("\n")[-1].partition("|")
+            )
+            if (
+                code
+                in {
+                    "invalid_input",
+                    "timeout",
+                    "resource_limit",
+                    "media_error",
+                    "invalid_archive",
+                    "invalid_image",
+                    "invalid_table",
+                }
+                and message
+            ):
+                raise ConversionError(code, message)
+        raise ConversionError(
+            "worker_failed", "Conversion failed or exceeded resource limits."
         )
     return p.stdout
