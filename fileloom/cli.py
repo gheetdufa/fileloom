@@ -68,5 +68,8 @@ def main():
                 )
             )
     except (ValueError, OSError) as e:
-        print(json.dumps({"error": str(e)}), file=sys.stderr)
+        print(
+            json.dumps({"error": str(e), "code": getattr(e, "code", "file_error")}),
+            file=sys.stderr,
+        )
         sys.exit(1)

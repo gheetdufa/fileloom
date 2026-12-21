@@ -47,7 +47,11 @@ async def transform(
                 convert, name, bytes(data), target, quality
             )
         except ValueError as e:
-            raise HTTPException(422, str(e)) from None
+            raise HTTPException(
+                422,
+                str(e),
+                headers={"X-Fileloom-Error": getattr(e, "code", "invalid_input")},
+            ) from None
         return Response(
             result,
             media_type="application/octet-stream",

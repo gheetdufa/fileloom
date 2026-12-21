@@ -49,3 +49,5 @@ Call formats then transform with e.g. `{"filename":"logs.csv","target":"jsonl"}`
 32 MiB per input and output. Conversions use subprocesses with timeouts and extra resource limits on Linux. Keep the service on loopback. No authentication or sandbox. Do not expose to a network or process hostile inputs. Temporary files may be used. Keep originals and verify results before deleting anything.
 
 Run `uv run pytest` to contribute. Include a focused test and document any fidelity loss. See [research](RESEARCH.md) and [the incremental plan](ROADMAP.md).
+
+Conversion failures provide a CLI JSON code and HTTP X-Fileloom-Error header. Categories include unsupported_route, invalid_options, invalid_input, invalid_archive, invalid_image, invalid_table, timeout, media_error, resource_limit and worker_failed. Request validation and file system failures are separate.
