@@ -10,7 +10,12 @@ fileloom = "fileloom.cli:main"
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
+[tool.setuptools]
+packages = ["fileloom"]
 [tool.setuptools.package-data]
 fileloom = ["*.html"]
 [dependency-groups]
 dev = ["pytest","httpx","ruff"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

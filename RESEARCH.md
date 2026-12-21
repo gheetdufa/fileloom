@@ -12,3 +12,27 @@ The selection criteria are recoverability, fidelity, resource usage and installa
 ## Evaluation plan
 
 For compression, compare encoded bytes, elapsed time and equality after decoding on both repetitive and already-compressed inputs. For lossy images, compare dimensions, alpha and perceptual error separately. For tables, test quoted separators, nulls, Unicode and formula-like strings. For documents, compare extraction against manually checked text. Media tests should inspect duration and stream counts as well as container signatures. Avoid extrapolating small synthetic results to real workloads.
+
+## Compression baseline
+
+Run `uv run python -m benchmarks.compression` from the checkout. Each row reports the median of three independent compression calls including worker startup. Each result was unpacked and compared byte for byte. This sample used Linux x86-64, Python 3.12.15 and the locked dependencies. Timings vary with load.
+
+| Fixture | Format | Input B | Output B | Saved | Encode ms |
+|---|---|---:|---:|---:|---:|
+| logs | zip | 1076890 | 73118 | 93.21% | 67.6 |
+| logs | gz | 1076890 | 73016 | 93.22% | 77.1 |
+| logs | bz2 | 1076890 | 43575 | 95.95% | 130.6 |
+| logs | xz | 1076890 | 11892 | 98.90% | 394.9 |
+| logs | zst | 1076890 | 20367 | 98.11% | 73.5 |
+| gzip logs | zip | 73016 | 5332 | 92.70% | 46.9 |
+| gzip logs | gz | 73016 | 5230 | 92.84% | 46.5 |
+| gzip logs | bz2 | 73016 | 5816 | 92.03% | 67.0 |
+| gzip logs | xz | 73016 | 4368 | 94.02% | 58.4 |
+| gzip logs | zst | 73016 | 4943 | 93.23% | 48.6 |
+| random | zip | 1048576 | 1049016 | -0.04% | 81.2 |
+| random | gz | 1048576 | 1048914 | -0.03% | 81.5 |
+| random | bz2 | 1048576 | 1053606 | -0.48% | 241.2 |
+| random | xz | 1048576 | 1048688 | -0.01% | 366.5 |
+| random | zst | 1048576 | 1048609 | -0.00% | 53.8 |
+
+On these highly repetitive synthetic logs, XZ produced the smallest output. Zstandard took about a fifth of the time and still saved over 98%. The first gzip pass left repeating patterns in this particular synthetic stream. All five formats expanded the random fixture. A displayed saving of −0.00% reflects rounding. Compare exact bytes before recommending compression. These fixtures do not represent photographs, video or real production logs.
