@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fileloom • Local file tools</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f6f1;color:#192e28;font:16px system-ui,sans-serif}
+header,main,footer{width:min(920px,92%);margin:auto}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header{padding:24px 0;border-bottom:1px solid #d9ddd6}strong{font-size:23px;letter-spacing:-1px;display:flex;gap:10px;align-items:center}
+i{background:repeating-linear-gradient(115deg,#17634d 0 6px,transparent 6px 9px);width:32px;height:28px;border-radius:6px}
+small,p,footer{color:#52645d}small{font-size:14px}a{color:#11694f;font-weight:600}
+h1{font-size:clamp(36px,6vw,60px);letter-spacing:-.055em;margin:58px 0 8px;line-height:1.1}p{line-height:1.6;margin:8px 0 28px}
+section{background:white;padding:18px;border-radius:24px;border:1px solid #dee3da;box-shadow:0 8px 26px #1b352709}
+button,select,.button{border:0;font:inherit;font-weight:600;cursor:pointer;border-radius:12px;padding:14px 20px;color:white;background:#12624b;text-decoration:none}
+button:hover,.button:hover{filter:brightness(1.12)}button:disabled{opacity:.5;cursor:default}
+#drop{width:100%;background:#edf5e9;border:2px dashed #a8c2aa;color:#174b39;min-height:245px;display:grid;place-content:center;justify-items:center;gap:12px;overflow-wrap:anywhere;font-size:20px}
+#drop.active{background:#d5ecc1}svg{margin-bottom:7px}small{font-weight:400}
+nav{display:flex;gap:6px;margin-bottom:16px}nav button{background:none;color:#4f6259;font-size:15px;padding:10px 16px}nav [aria-pressed=true]{background:#193b32;color:white}
+#settings{margin:20px 4px 4px}select{background:#f4f5f1;color:inherit;margin-left:10px}input{accent-color:#12624b;vertical-align:middle}
+#result:not(:empty){padding:20px 0 6px;overflow-wrap:anywhere}details{margin:22px 4px}summary{cursor:pointer;font-weight:600}pre{padding:16px;overflow:auto;background:#16372e;color:#dbf8d3;border-radius:10px}
+footer{margin-top:40px;padding:20px 0;border-top:1px solid #d9ddd6;font-size:14px}[hidden]{display:none!important}
+</style>
+<header><strong><i></i>Fileloom</strong><small>● &nbsp; Local processing</small></header>
+<main><h1>Make your files fit.</h1><p>Convert formats or shrink a file. Everything stays on this computer.</p>
+<nav><button id="convert" aria-pressed="true">Convert</button><button id="pack" aria-pressed="false">Compress</button></nav>
+<section>
+<input type="file" id="picker" hidden>
+<button id="drop"><svg width="74" height="72" viewBox="0 0 74 72" fill="none" stroke="#184939" stroke-width="2.5" stroke-linejoin="round"><rect x="13" y="11" width="40" height="51" rx="6" fill="#badd85" transform="rotate(-13 33 36)"/><path d="M26 9H49L62 22V59Q62 64 57 64H26Q21 64 21 59V14Q21 9 26 9Z" fill="white"/><path d="M48 9V23H62M41 53V32M32 41L41 32L50 41"/></svg><span id="label">Drop a file or click to browse</span><small id="hint">Images, documents, data, media and more · 32 MiB max</small></button>
+<div id="settings" hidden><div class="row"><label>Output<select id="target"></select></label><label id="quality">Quality <input type="range" id="q" min="1" max="95" value="82"> <output id="val">82</output></label><button id="run">Convert file →</button></div>
+<p id="note"></p><div class="row" id="result" role="status"></div></div></section>
+<details><summary>Supported formats</summary><p id="formats"></p></details>
+<details><summary>Use with an agent</summary><pre>fileloom formats
+fileloom convert photo.png webp --quality 80
+fileloom mcp /absolute/path/to/shared-folder</pre><a href="/docs">HTTP API reference ↗</a></details>
+</main><footer>Fileloom · MIT license<a href="https://github.com/gheetdufa/fileloom">View source ↗</a></footer>
+<script type="module">
+const $=id=>document.getElementById(id)
+const drop=$('drop'),target=$('target'),picker=$('picker'),run=$('run'),result=$('result')
+const {routes,compress,max_bytes}=await fetch('/formats').then(r=>r.json())
+$('formats').innerText=Object.entries(routes).map(([k,v])=>k+' → '+v.join(', ')).join('\n')+'\nAny file → '+compress.join(', ')
+let file,ext,pack=false,url,version=0
+const size=n=>n<1024?n+' B':(n/1024).toFixed(1)+' KiB'
+function clear(){version++;URL.revokeObjectURL(url);result.replaceChildren();run.disabled=false}
+function options(){
+ clear()
+ $('pack').setAttribute('aria-pressed',pack)
+ $('convert').setAttribute('aria-pressed',!pack)
+ if(!file)return
+ const choices=pack?compress:routes[ext]||[]
+ target.replaceChildren(...choices.map(v=>new Option(v.toUpperCase(),v)))
+ if(!pack&&choices.includes('webp')&&ext!=='webp')target.value='webp'
+ if(!pack&&choices.length>1&&target.value===ext)target.selectedIndex=1
+ run.textContent=pack?'Compress file →':'Convert file →'
+ update()
+}
+function update(){
+ clear()
+ const t=target.value
+ run.disabled=!t
+ $('quality').hidden=!['webp','jpg','avif','mp4','webm','pdf'].includes(t)
+ $('note').textContent=!t?'No converter for this extension. Try Compress.':pack?'Lossless archive. Already compressed files may grow.':t==='unpack'?'Extract one file. Only open files you trust.':ext==='xlsx'?'First sheet, cached values only.':t==='txt'?'Text only. Layout and scanned images are omitted.':routes[ext].includes('webp')?'Single frame. Metadata removed. JPEG, BMP and PDF use a white background.':routes[ext].includes('mp3')?'Re-encoding can reduce quality. Audio outputs discard video.':'Check the output for changes to formatting and data types.'
+}
+function choose(f){
+ if(!f)return
+ clear();file=null;$('settings').hidden=true
+ if(f.size>max_bytes){$('label').textContent='File too large';$('hint').textContent='Choose a file up to 32 MiB';return}
+ file=f;ext=f.name.includes('.')?f.name.split('.').pop().toLowerCase():''
+ if(!Object.hasOwn(routes,ext)){ext='';pack=true}
+ $('label').textContent=f.name;$('hint').textContent=size(f.size)+' · Click to replace'
+ $('settings').hidden=false;options()
+}
+drop.onclick=()=>picker.click()
+picker.onchange=()=>{choose(picker.files[0]);picker.value=''}
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('active')}
+drop.ondragleave=()=>drop.classList.remove('active')
+drop.ondrop=e=>{e.preventDefault();drop.ondragleave();choose(e.dataTransfer.files[0])}
+$('pack').onclick=()=>{pack=true;options()}
+$('convert').onclick=()=>{pack=false;options()}
+target.onchange=update
+$('q').oninput=()=>{$('val').value=$('q').value;update()}
+run.onclick=async()=>{
+ clear();const id=version
+ run.disabled=true;result.textContent='Working…'
+ try{
+ const params=new URLSearchParams({name:file.name,target:target.value,quality:$('q').value})
+ const r=await fetch('/convert?'+params,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file})
+ if(!r.ok){const d=(await r.json()).detail;throw Error(typeof d==='string'?d:'Check file name and settings.')}
+ const blob=await r.blob()
+ if(version!==id)return
+ url=URL.createObjectURL(blob)
+ const link=document.createElement('a')
+ link.className='button';link.href=url;link.download=decodeURIComponent(r.headers.get('Content-Disposition').split("''")[1]);link.textContent='Download ↓'
+ result.textContent=size(file.size)+' → '+size(blob.size)+(file.size?' · '+Math.abs(100-100*blob.size/file.size).toFixed(1)+'% '+(blob.size<=file.size?'smaller':'larger'):'')
+ result.append(link)
+ }catch(e){if(version===id)result.textContent=e.message}
+ finally{if(version===id)run.disabled=false}
+}
+</script></html>
